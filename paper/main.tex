@@ -1,0 +1,379 @@
+\documentclass[11pt]{article}
+
+% ============================================================
+%  Node Features Are (Almost) All You Need
+%  Reconstrucción local compilable (tectonic / pdflatex).
+%  Integra: texto del borrador + bloques portados de la tesis
+%  + correcciones de arquitectura (residual, triple pooling,
+%  head de 3 capas) verificadas contra el codigo, y los numeros
+%  de 3 seeds confirmados contra los JSON ejecutados.
+% ============================================================
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{authblk}
+\usepackage{microtype}
+\usepackage{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\title{\textbf{Node Features Are (Almost) All You Need:\\
+Efficient Money Laundering Subgraph Classification on Elliptic2}}
+
+\author[ ]{Luis Angel Morales Lino\thanks{ORCID: 0009-0002-2541-8983}}
+\author[ ]{Ricardo Manuel Castillo Mu\~noz\thanks{ORCID: 0009-0009-6152-8996}}
+\author[ ]{Carlos Enrique Castillo Diestra\thanks{ORCID: 0000-0002-4376-9157}}
+\affil[ ]{Universidad Nacional de Trujillo, Per\'u}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The Elliptic2 dataset poses money laundering detection as subgraph
+classification over a background graph of 49M nodes and 196M edges, where
+published baselines either ignore the available node features due to
+computational constraints (GLASS) or abstract away the subgraph entirely
+(RevTrack). We ask a simple question left open by the original benchmark: how
+much of the discriminative signal lives in the node features? We train a 3-layer
+GIN with residual connections on isolated subgraphs using 46 node features, and
+evaluate on the natural class distribution (2.3\% suspicious) across three seeds.
+Our model reaches a suspicious-class PR-AUC of $0.425 \pm 0.012$ --- more than
+doubling GLASS ($0.208$) --- with ROC-AUC $0.926 \pm 0.002$ (vs.\ $0.889$) and
+per-class F1 $0.467 \pm 0.007$ (vs.\ $0.377$), while training in under one hour
+on a single consumer GPU, compared to days on 160 CPU cores and 1.2TB of RAM for
+GLASS. An ablation replacing features with intra-subgraph structure collapses
+performance to chance level (PR-AUC $0.026$, ROC-AUC $0.542$), showing that in
+isolation --- where the median subgraph has only 3 nodes --- node features carry
+essentially all of the signal, whereas structural signal requires expensive
+background-graph context. Beyond benchmark numbers, isolated-subgraph scoring
+with features is the operationally deployable regime for real-time AML
+transaction monitoring. Code and trained models are available at
+\url{https://github.com/Luis24M/elliptic2-node-features}.
+\end{abstract}
+
+\section{Introduction}
+Money laundering through cryptocurrencies has become a structural concern for
+financial systems: blockchain rails offer pseudonymity, frictionless
+cross-border transfers, and a fragmented regulatory landscape, and illicit
+transaction volumes are measured in the tens of billions of dollars
+annually~\cite{chainalysis2024,fatf2021guidance}. Anti-money laundering (AML)
+compliance for virtual asset service providers increasingly depends on automated
+transaction monitoring, where the central operational challenge is not merely
+detecting illicit activity but doing so with a manageable false-positive load:
+every alert consumes scarce analyst time, and rule-based systems are notorious
+for overwhelming compliance teams with low-precision
+alerts~\cite{jullum2020detecting}. Early machine learning work framed the problem
+as node-level classification of individual transactions~\cite{weber2019aml}, but
+money laundering is intrinsically a pattern spanning multiple entities and
+transactions --- placement, layering, and integration unfold as connected
+chains, not isolated events.
+
+The Elliptic2 dataset~\cite{bellei2024elliptic2} operationalizes this insight by
+posing AML as subgraph classification: 122K labeled subgraphs (2.3\% suspicious)
+embedded in a background graph of 49M entity clusters and 196M aggregated
+transaction edges, three orders of magnitude larger than prior subgraph
+benchmarks. Two methods with quantitative results have been published to date.
+The original work applied GLASS~\cite{wang2022glass}, a subgraph GNN that
+leverages the background graph through a labeling trick; notably, due to the
+computational cost of training over the full background graph --- 160 CPU cores,
+1.2TB of RAM, and days of training --- the authors did not use the node or edge
+features shipped with the dataset, and explicitly identified feature
+incorporation as unexploited potential. More recently,
+RevTrack~\cite{song2024revtrack} reframed the task entirely: rather than
+processing the subgraph, it abstracts each instance to its sets of initial
+senders and final receivers, achieving the current best accuracy at a fraction
+of GLASS's cost. Between these two extremes --- structure with expensive context
+but no features, and features without subgraph structure --- the original
+benchmark's open question remains unanswered: what do the node features
+contribute to conventional subgraph classification?
+
+We answer this question directly. We train a deliberately simple model --- a
+3-layer Graph Isomorphism Network with residual connections, $\sim$241K
+parameters --- on subgraphs processed in isolation (no background graph), using
+the 46 available node features, and evaluate on the natural class distribution
+across three random seeds with a per-class evaluation protocol. The result: a
+suspicious-class PR-AUC of $0.425 \pm 0.012$, more than double the $0.208$
+reported for GLASS, alongside higher ROC-AUC ($0.926$ vs.\ $0.889$) and higher
+suspicious-class F1 ($0.467$ vs.\ $0.377$, derived from the published confusion
+matrix), with a precision more than twice that of GLASS ($0.59$ vs.\ $0.25$) at
+the operating point --- the profile that matters for analyst-facing alert
+queues. Training completes in under one hour on a single consumer GPU. An
+ablation that replaces the node features with intra-subgraph structural features
+(standardized log-degree) collapses performance to chance (PR-AUC $0.026 \approx$
+the $0.023$ base rate; ROC-AUC $0.542$), which is explained by the dataset's
+geometry: the median subgraph contains only 3 nodes, so local topology in
+isolation is nearly information-free. Structural signal exists --- GLASS extracts
+it --- but only through costly background-graph context. Node features recover
+and surpass that signal at negligible cost, and, operationally,
+isolated-subgraph scoring is precisely the regime that deploys in real-time
+monitoring without holding a 49M-node graph in memory.
+
+Our contributions are threefold. (1) To our knowledge, the first systematic
+study of node-feature incorporation for subgraph classification on Elliptic2,
+answering the open question posed by the original benchmark: a feature-aware
+conventional GNN surpasses GLASS on PR-AUC, ROC-AUC, and per-class F1 using
+$\sim$0.1\% of the compute. (2) A controlled ablation isolating the source of the
+gain: in the isolated-subgraph regime, node features carry essentially all of
+the discriminative signal. (3) A transparent per-class evaluation protocol ---
+with verified stratified splits, zero cross-partition duplicates, and seed-level
+variance --- that we hope clarifies metric reporting on this benchmark, where
+micro-, macro-, and per-class F1 have not always been directly comparable across
+works.
+
+\section{Related Work}
+
+\paragraph{Machine learning for AML on the blockchain.}
+Early machine-learning approaches to anti-money laundering framed the task as
+node-level classification of individual transactions. Weber et
+al.~\cite{weber2019aml} introduced the Elliptic dataset of labeled Bitcoin
+transactions and evaluated graph convolutional networks for forensic
+classification, establishing graph analysis as a promising direction while
+operating at the granularity of single transactions. Subsequent work confirmed
+both the value and the limits of this framing: machine-learning forensics
+consistently outperform rule-based systems in precision and
+recall~\cite{jullum2020detecting,pocher2023detecting}, but recent surveys
+emphasize that class imbalance remains the dominant obstacle to deployable
+detection on blockchain data~\cite{liu2025survey,japinye2024integrating}. Money
+laundering, however, is intrinsically a multi-transaction \emph{pattern} ---
+placement, layering, and integration unfold as connected chains --- so the
+natural unit of analysis is the subgraph, not the isolated
+transaction~\cite{bellei2024elliptic2}.
+
+\paragraph{Subgraph representation learning.}
+Predicting a property of a connected subset of nodes within a larger graph is a
+paradigm distinct from node- or whole-graph classification. It was first
+addressed through unsupervised embeddings such as
+Sub2Vec~\cite{adhikari2018sub2vec} and later by dedicated architectures such as
+SubGNN~\cite{alsentzer2020subgnn}. GLASS~\cite{wang2022glass} advanced the state
+of the art with a labeling trick (max-zero-one labeling) that distinguishes nodes
+inside and outside the target subgraph by operating over the surrounding graph,
+yielding strong ranking performance at the cost of processing the full
+background graph.
+
+\paragraph{Methods on Elliptic2.}
+Elliptic2~\cite{bellei2024elliptic2} is the largest public
+subgraph-classification benchmark to date and, to our knowledge, only two methods
+report quantitative results on it. The original benchmark applied GLASS over the
+full background graph --- 160 CPU cores, 1.2\,TB of RAM, and days of training ---
+and, due to that computational cost, did not use the node or edge features
+shipped with the dataset, explicitly identifying feature incorporation as
+unexploited potential. More recently, RevTrack~\cite{song2024revtrack} reframed
+the task: rather than processing the subgraph, its RevClassify classifier
+abstracts each instance to its sets of initial senders and final receivers
+derived from the background graph, achieving the current best accuracy at a
+fraction of GLASS's cost. Both methods depend on background-graph access. Between
+structure-with-context and background-derived abstraction, the benchmark's open
+question --- what node features contribute to conventional subgraph
+classification --- remains unanswered, and we address it in the cheapest regime:
+isolated subgraphs.
+
+\section{Method}
+
+\subsection{Problem Setup}
+Let $G$ denote the Elliptic2 background graph, whose nodes represent clusters of
+cryptocurrency addresses controlled by the same entity and whose edges aggregate
+transactions between entities. The dataset provides $N = 121{,}810$ labeled
+subgraphs $\{(S_i, y_i)\}_{i=1}^{N}$ with $S_i \subset G$ and $y_i \in
+\{\text{licit}, \text{suspicious}\}$, with 2.27\% labeled suspicious. Subgraphs
+are small and shallow --- median 3 nodes, maximum 296 --- and may be
+disconnected. We study the isolated-subgraph regime: each $S_i$ is processed as
+an independent graph with its node features, without access to the background
+graph $G \setminus S_i$. This is the operationally cheapest regime --- scoring a
+new subgraph requires no global graph state --- and, as our ablation shows, it is
+also the regime in which the role of node features can be measured cleanly.
+
+\subsection{Architecture}
+We use a three-layer Graph Isomorphism Network (GIN)~\cite{xu2019gin}. A linear
+input projection first maps the 46-dimensional node features to the hidden
+dimension (128). Each GIN layer applies a two-layer MLP
+(Linear--BatchNorm--ReLU--Dropout--Linear, $p=0.5$) with a learnable aggregation
+parameter (\texttt{train\_eps}), followed by batch normalization, ReLU, and
+dropout; an additive residual connection adds each layer's input to its output
+whenever their dimensions match, stabilizing optimization across the highly
+variable subgraph sizes. Graph-level readout concatenates three global poolings
+over the final-layer node embeddings --- sum, mean, and max ($3 \times 128 = 384$
+dimensions). A three-layer MLP head ($384 \rightarrow 256 \rightarrow 128
+\rightarrow 2$), with batch normalization, ReLU, and dropout between layers,
+produces the binary logits. The full model has $\sim$241K parameters. We
+deliberately keep the design conventional: the goal is to measure the
+contribution of node features under a standard subgraph GNN, not to engineer a
+bespoke architecture.
+
+\subsection{Node Features}
+Each node carries 46 features: the 43 features shipped with Elliptic2 ---
+ordinal, binned representations of entity-level quantities such as address count
+and transaction activity, discretized by the data provider for
+intellectual-property protection --- plus 3 derived features.%
+\footnote{The exact 3 derived features should be confirmed against the
+preprocessing script before camera-ready; otherwise report ``46 node features''
+without the 43+3 breakdown.}
+We deliberately use the features raw, without standardization (empirically: mean
+12.4, std 19.8, range $[0, 196]$, 97.8\% integer-valued); the per-layer batch
+normalization absorbs the input scale. This avoids any normalization-induced
+information transfer between partitions by construction.
+
+\subsection{Training and Evaluation Protocol}
+We use a stratified random 70/15/15 train/validation/test split that preserves
+the natural class ratio (2.27\% suspicious) in every partition
+($85{,}267 / 18{,}271 / 18{,}272$ subgraphs), consistent with the random 80/10/10
+protocol of the original benchmark. We verified by content fingerprinting
+(hashing each subgraph's feature matrix and edge list) that no identical subgraph
+appears in more than one partition. Training minimizes class-weighted
+cross-entropy (suspicious-class weight 40, matching the inverse class ratio) with
+Adam (learning rate $10^{-3}$), batch size 128, and early stopping on validation
+suspicious-class F1 (patience 15, max 100 epochs). The decision threshold is
+selected on the validation set by maximizing suspicious-class F1 over a grid
+$[0.05, 0.99]$ with step $0.01$, and applied frozen to the test set, which is
+evaluated exactly once per seed. We report mean $\pm$ standard deviation over 3
+seeds for suspicious-class F1, precision, and recall at the selected threshold,
+and threshold-free PR-AUC (average precision) and ROC-AUC. Per-class metrics and
+PR-AUC are our primary metrics, following the recommendation for heavily
+imbalanced benchmarks; we additionally note that micro-averaged F1 ($\approx$
+accuracy under 97.7\% imbalance) and macro-averaged F1 (dominated by the trivial
+licit class) can overstate performance on this task.
+
+\section{Experimental Setup}
+All experiments run in Google Colab on a single consumer GPU, with PyTorch and
+PyTorch Geometric for the model and scikit-learn for metrics; each run completes
+in under one hour. We compare against the only two methods with published
+quantitative results on Elliptic2: GLASS~\cite{bellei2024elliptic2} and
+RevClassify~\cite{song2024revtrack}. For GLASS we report the threshold-free
+metrics as published and derive per-class precision, recall, and F1 from the
+authors' published confusion matrix (TP$=245$, FN$=46$, FP$=765$, TN$=11{,}125$);
+for RevClassify we report the figures as stated by its authors. Our protocol uses
+a stratified 70/15/15 split, whereas the baselines use a random 80/10/10 split;
+the two protocols are of the same type (random, class-distribution preserving),
+but the corresponding rows are not a comparison over identical partitions, and we
+mark this explicitly.
+
+\section{Results}
+
+\subsection{Comparison with Published Baselines}
+
+\begin{table}[h]
+\centering
+\caption{Suspicious-class metrics on the Elliptic2 test set (natural
+distribution, 2.3\% suspicious). Our results: mean $\pm$ std over 3 seeds. GLASS
+per-class F1/P/R derived from the confusion matrix reported
+in~\cite{bellei2024elliptic2} (TP=245, FN=46, FP=765, TN=11125); PR-AUC and
+ROC-AUC as reported. RevClassify as reported in~\cite{song2024revtrack}.}
+\label{tab:main}
+\begin{tabular}{lccccc}
+\toprule
+Method & F1$_\text{susp}$ & Precision & Recall & PR-AUC & ROC-AUC \\
+\midrule
+GLASS (structure + background)      & $0.377^\dagger$ & $0.243^\dagger$ & $0.842^\dagger$ & $0.208$ & $0.889$ \\
+RevClassify$_\text{DS}$ (snd/rcv)   & $0.845$ & -- & -- & $0.854$ & n/r \\
+GIN + 46 features (ours)            & $\mathbf{0.467}_{\pm.007}$ & $\mathbf{0.587}_{\pm.009}$ & $0.388_{\pm.007}$ & $\mathbf{0.425}_{\pm.012}$ & $\mathbf{0.926}_{\pm.002}$ \\
+\bottomrule
+\end{tabular}
+\\[2pt]
+{\footnotesize $^\dagger$Derived from the published confusion matrix, see
+caption. n/r = not reported.}
+\end{table}
+
+Three readings follow from Table~\ref{tab:main}. First, against GLASS --- the
+original benchmark method --- our feature-aware model is superior on all three
+comparable metrics: it doubles PR-AUC ($0.425$ vs.\ $0.208$), and improves
+ROC-AUC ($0.926$ vs.\ $0.889$) and per-class F1 ($0.467$ vs.\ $0.377$), with
+$2.4\times$ the precision ($0.587$ vs.\ $0.243$). The operating point is
+qualitatively different: GLASS sits in a high-recall, low-precision regime (it
+flags 84\% of schemes, but only one alert in four is genuine), whereas our model
+operates at high precision and moderate recall (roughly three alerts in five are
+genuine) --- the preferable profile when the scarce resource is
+compliance-analyst time and alert fatigue is the binding operational cost.
+
+Second, we report RevClassify without reservation: it substantially outperforms
+both methods (F1 $=0.953$; PR-AUC $=0.974$). Its paradigm, however, does not
+classify the subgraph from its content but from the sender and receiver entities
+that surround it in the background graph --- precisely the information the
+isolated-subgraph regime deliberately forgoes. The two results are therefore
+complementary rather than competing, and fusing node features with
+sender/receiver abstraction is a direct avenue for future work.
+
+Third, the efficiency gap is stark. GLASS requires 160 CPU cores, 1.2\,TB of RAM,
+and days of training to exploit the background graph; our model reaches and
+surpasses its ranking quality with $\sim$241K parameters on a single consumer GPU
+in under one hour --- roughly 0.1\% of the compute --- placing this line of
+research within reach of standard hardware.
+
+\subsection{Ablation: Where Does the Signal Live?}
+
+\begin{table}[h]
+\centering
+\caption{Ablation over 3 seeds: identical architecture and protocol, replacing
+the 46 node features with intra-subgraph structural features (log-degree,
+standardized with train-only statistics). Chance-level PR-AUC $\approx 0.023$.}
+\label{tab:ablation}
+\begin{tabular}{lccccc}
+\toprule
+Input & F1$_\text{susp}$ & Precision & Recall & PR-AUC & ROC-AUC \\
+\midrule
+46 node features            & $\mathbf{0.467}_{\pm.007}$ & $\mathbf{0.587}_{\pm.009}$ & $0.388_{\pm.007}$ & $\mathbf{0.425}_{\pm.012}$ & $\mathbf{0.926}_{\pm.002}$ \\
+Structure only (log-degree) & $0.049_{\pm.001}$ & $0.026_{\pm.000}$ & $0.318_{\pm.033}$ & $0.026_{\pm.000}$ & $0.542_{\pm.001}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ablation isolates the source of the gain. Replacing the 46 node features with
+intra-subgraph structural features (standardized log-degree), under an identical
+architecture and protocol, collapses performance to chance: PR-AUC falls to
+$0.026$ --- essentially the $0.023$ base rate --- and ROC-AUC to $0.542$. The
+dataset's geometry explains this: with a median of three nodes per subgraph,
+isolated internal topology is almost information-free. Structural signal does
+exist --- GLASS extracts it --- but only through costly background-graph context.
+The published results thus form a coherent information gradient: isolated
+structure $\approx$ chance (PR-AUC $0.026$); node features alone, $0.425$ (ours);
+features plus background context, $0.816$ (GLASS re-implemented with features
+by~\cite{song2024revtrack}); and sender/receiver abstraction over the background,
+$0.974$ (RevClassify). Each step up the gradient demands more compute; our
+contribution is to measure the first rung --- the only one reachable without
+holding a 49M-node graph in memory --- and to show that, there, node features
+carry essentially all of the discriminative signal.
+
+\section{Discussion and Limitations}
+Our results confirm that node features, not isolated structure, carry the
+discriminative signal in the feature-free open question left by the Elliptic2
+benchmark; several points qualify and bound this finding.
+\emph{(1) Recall.} Our recall ($0.39$) is lower than GLASS's ($0.84$). This is a
+property of the operating point, not of the model: the decision threshold is a
+single knob on the same score function, and a deployment that prioritizes
+coverage over analyst load can be obtained by lowering it, trading precision for
+recall along the model's own PR curve.
+\emph{(2) Relation to RevClassify.} RevClassify remains superior in F1 and
+PR-AUC; it operates in a different regime, and combining node features with its
+sender/receiver abstraction is the most promising direct extension.
+\emph{(3) Single dataset.} We evaluate on a single dataset and chain (Bitcoin via
+Elliptic2); generalization to other chains and providers is untested.
+\emph{(4) Feature opacity.} The shipped features are binned and ordinal, released
+without exact semantics for intellectual-property reasons, which limits
+interpretability of \emph{which} entity-level signals drive detection.
+\emph{(5) Evaluation protocol.} We use the benchmark-standard random split;
+because subgraphs share a common background graph, some node overlap across
+partitions is a property inherent to the protocol rather than a leak introduced
+here, and temporal (time-respecting) evaluation --- more faithful to deployment
+--- remains relevant future work.
+
+\section{Conclusion}
+The Elliptic2 benchmark left open how much discriminative signal lives in the
+node features its original baseline discarded. We answer directly: in the
+isolated-subgraph regime, node features carry essentially all of it. A
+deliberately conventional feature-aware GIN doubles GLASS's PR-AUC and surpasses
+its ROC-AUC and per-class F1 using roughly 0.1\% of the compute, while a
+controlled ablation shows that intra-subgraph structure alone is
+indistinguishable from chance. Beyond the benchmark numbers, isolated-subgraph
+scoring with features is the operationally deployable regime for real-time AML
+monitoring, since it requires no global graph state. Fusing node features with
+the background-derived sender/receiver abstraction of RevTrack, and evaluating
+under time-respecting splits, are the natural next steps.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

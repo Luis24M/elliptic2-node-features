@@ -1,0 +1,25 @@
+# LaTeX build artifacts
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.synctex.gz
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Data / models (too large or licensed — keep out of git)
+*.pt
+*.pkl
+*.pth
+data/
+elliptic2_thesis/
+
+# OS
+.DS_Store

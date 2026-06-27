@@ -1,0 +1,21 @@
+{
+  "_note": "Backs paper §3.3 (raw features) and §3.4 (no cross-split duplicate subgraphs).",
+  "splits": {
+    "train": { "subgraphs": 85267, "suspicious": 1934, "suspicious_pct": 2.27 },
+    "val":   { "subgraphs": 18271, "suspicious": 414,  "suspicious_pct": 2.27 },
+    "test":  { "subgraphs": 18272, "suspicious": 415,  "suspicious_pct": 2.27 }
+  },
+  "feature_dim": 46,
+  "num_subgraphs": 121810,
+  "exact_duplicate_subgraphs_cross_split": {
+    "train_test": 0, "train_val": 0, "val_test": 0,
+    "method": "content fingerprint (hash of feature matrix + edge list)"
+  },
+  "feature_stats_raw": {
+    "train": { "mean": 12.397977, "std": 19.843797, "min": 0.0, "max": 196.0, "pct_integer": 97.8 },
+    "test":  { "mean": 12.402039, "std": 19.835656, "min": 0.0, "max": 98.0,  "pct_integer": 97.8 },
+    "all":   { "mean": 12.409625, "std": 19.851973, "min": 0.0, "max": 196.0, "pct_integer": 97.8 },
+    "interpretation": "Large integer-valued ranges => raw (unstandardized) features. No scaler => no normalization leakage across partitions; BatchNorm absorbs the input scale."
+  },
+  "node_overlap_check": "NOT verifiable: Data objects do not retain global cluster IDs. Paper claims only exact-subgraph disjointness (verified above); background node overlap is acknowledged in §6 as inherent to the protocol."
+}

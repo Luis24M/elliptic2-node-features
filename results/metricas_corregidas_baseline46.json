@@ -1,0 +1,9 @@
+{
+  "_note": "Single-run corrected evaluation of the baseline checkpoint. f1_macro=0.7288 is the OLD reported number; it is macro-averaged F1 (inflated by the trivial licit class). The honest per-class (suspicious) F1 is 0.469. Same model, same checkpoint.",
+  "f1_sus": 0.4688741721854305,
+  "p_sus": 0.5205882352941177,
+  "r_sus": 0.42650602409638555,
+  "pr_auc": 0.41499214512102134,
+  "roc": 0.9273732213954096,
+  "f1_macro": 0.7288348060625384
+}
